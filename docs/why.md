@@ -16,6 +16,13 @@ Every non-trivial decision, with alternatives and evidence. Format from `SAATHI_
 - Why: Saves time, gives many signers (needed for a fair signer-independent split), and INCLUDE signers are more fluent than us. Risk: domain gap between dataset videos and my live webcam. If the live demo is much worse than test accuracy, record ~10 clips/word as a fix.
 - Evidence / result: TBD in Phase 3 (live vs test accuracy).
 
+## First vocabulary: 10 counter words that exist in INCLUDE  (Phase 2→3, 2026-10-22)
+- Decision: `data/splits/vocab_10.txt` = hello, thank you, doctor, patient, hospital, medicine, sick, money, bathroom, today.
+- Alternatives considered: the planned list (hello, thank_you, yes, no, help, water, doctor, pain, please, sorry), recording the missing words myself.
+- Why: INCLUDE's official label list (263 words) has **no** yes, no, help, water, pain, please or sorry — 7 of the planned 10. Recording them myself would give one signer only, so they couldn't be tested on unseen signers. INCLUDE was signed by deaf students (St. Louis School for the Deaf, Chennai), so its words give an honest test on real deaf signers. The chosen words fit a hospital/bank counter. Missing essentials (yes/no/help/pain) are planned for the few-shot "teach a new sign" phase.
+- Evidence / result: INCLUDE official split for these words: train 10–15, val 1–2, **test 1–4 videos per word** (32 test videos total). One wrong test video moves accuracy by ~3%, so results on 10 words will be noisy — reported with that caveat.
+- Open issue: INCLUDE file names (`MVI_xxxx.MOV`) don't identify the signer. Whether the official split keeps test signers out of training is unknown → to check in Phase 3.
+
 ## Q1. Why keypoints instead of raw video frames?  (Phase 1, 2026-10-22)
 - Decision: The model sees 159 numbers per frame (body + hand landmark coordinates), not pixels.
 - Alternatives considered: a CNN/video model (e.g. 3D-CNN) on raw frames.

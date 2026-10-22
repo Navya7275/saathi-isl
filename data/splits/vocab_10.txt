@@ -1,0 +1,10 @@
+hello
+thankyou
+doctor
+patient
+hospital
+medicine
+sick
+money
+bathroom
+today

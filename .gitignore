@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Data: videos and extracted keypoints are large and some are not ours to redistribute.
+# Only the split lists (data/splits/) are committed.
+data/raw/*
+data/keypoints/*
+!data/raw/.gitkeep
+!data/keypoints/.gitkeep
+
+# Training outputs
+checkpoints/
+runs/
+*.onnx
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

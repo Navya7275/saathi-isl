@@ -1,0 +1,15 @@
+# Python 3.11 (mediapipe 0.10.14 has wheels for 3.9-3.12). See docs/why.md.
+
+# Landmark detection. Pinned: 0.10.14 still ships the legacy `mp.solutions.holistic` API.
+# It pulls in opencv-contrib-python, so we do NOT also install opencv-python
+# (both provide the same `cv2` module and would overwrite each other).
+mediapipe==0.10.14
+opencv-contrib-python==4.11.0.86
+
+# mediapipe 0.10.14 was built against NumPy 1.x.
+numpy==1.26.4
+
+# Tests
+pytest==9.1.1
+
+# Added in later phases: torch, onnx, onnxruntime, matplotlib, pyyaml

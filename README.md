@@ -11,7 +11,8 @@ MediaPipe is used only for keypoint extraction. Everything after it — normaliz
 | Phase | State |
 |---|---|
 | 1. Live keypoints | ✅ done (FPS limited by webcam, see `docs/results.md`) |
-| 2–8 | not started |
+| 2. Smoothing, normalization, recorder | 🚧 code + tests done; real-webcam jitter measurement pending |
+| 3–8 | not started |
 
 ## Run it (Windows)
 
@@ -20,6 +21,12 @@ py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m src.extract.webcam_demo        # live window, q to quit
 .venv\Scripts\python -m pytest                         # tests
+
+# Data tools
+.venv\Scripts\python -m src.extract.recorder --label water --signer me     # record own clips
+.venv\Scripts\python -m src.extract.extract_videos --input data/raw/include --output data/keypoints/include
+.venv\Scripts\python -m src.extract.replay CLIP.npz --view compare        # raw vs smoothed skeleton
+.venv\Scripts\python -m src.preprocess.jitter_test --record 10            # measure webcam jitter
 ```
 
 ## Limitations

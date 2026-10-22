@@ -14,3 +14,17 @@ Setup: Windows 11 laptop, built-in webcam at 640×480, MediaPipe 0.10.14 Holisti
 | **Threaded camera** | 1 | **14.8** | ~45 | at camera limit; MediaPipe alone ≈ 22 FPS |
 
 Target was ≥ 15 FPS: **not strictly met (14.8)**, limited by the webcam's 15 FPS output, not by the pipeline. To re-check in brighter light.
+
+## Phase 2 — smoothing on SYNTHETIC data  (2026-10-22)
+
+Synthetic signals with known truth, 15 FPS, Gaussian noise std 0.004 in MediaPipe units (≈ 2.5 px; an assumption, not a measurement). Not real webcam data.
+
+| Filter | Jitter left (×raw) | RMSE vs truth, slow sway (raw = 0.0039) | Error 0.2 s after a fast jump |
+|---|---|---|---|
+| One Euro (min_cutoff 1 Hz, beta 10) | 0.61 | 0.0095 | 0.000 |
+| One Euro (min_cutoff 1 Hz, beta 0) | 0.33 | 0.0300 | 0.074 |
+| Kalman (q = 1, r = 1.6e-5) | 0.65 | 0.0035 | 0.017 |
+
+## Phase 2 — smoothing on REAL webcam data
+
+Pending: `python -m src.preprocess.jitter_test --record 10` (writes `docs/jitter.png`).

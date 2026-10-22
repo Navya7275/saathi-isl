@@ -9,7 +9,10 @@ opencv-contrib-python==4.11.0.86
 # mediapipe 0.10.14 was built against NumPy 1.x.
 numpy==1.26.4
 
+# Plots (jitter plot, later confusion matrices). Already pulled in by mediapipe; pinned explicitly.
+matplotlib==3.11.2
+
 # Tests
 pytest==9.1.1
 
-# Added in later phases: torch, onnx, onnxruntime, matplotlib, pyyaml
+# Added in later phases: torch, onnx, onnxruntime, pyyaml

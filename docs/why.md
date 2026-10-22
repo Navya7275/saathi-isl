@@ -60,3 +60,66 @@ Every non-trivial decision, with alternatives and evidence. Format from `SAATHI_
   - raw camera alone: **15.0 FPS** (reports 30, delivers 15; MJPG mode didn't help)
   - threaded: **14.8 FPS**, MediaPipe ~45 ms/frame → capable of ~22 FPS
   - Conclusion: the bottleneck is now the webcam, not our code. Probably low light → long exposure (untested guess).
+
+## Save RAW keypoints + timestamps + frame size  (Phase 2, 2026-10-22)
+- Decision: Clip files (`.npz`) store raw MediaPipe output, a timestamp per frame, and the frame width/height. Smoothing and normalization happen later, in code.
+- Alternatives considered: saving already-smoothed/normalized features.
+- Why: Running MediaPipe over thousands of videos takes hours. If we saved processed features, every change to smoothing or normalization would mean re-extracting. Timestamps are needed because frame rates differ (webcam 15 FPS, videos 25–30 FPS, dropped frames) and the filters use real time between frames. Width/height are needed to fix the aspect ratio (see Q4).
+- Evidence / result: `tests/test_clipio.py`. Files are written to a temp name and renamed, so a killed run never leaves a half-written file.
+
+## Q4. How normalization works  (Phase 2, 2026-10-22)
+- Decision, step by step:
+  1. **Pixels first:** x×width, y×height, z×width. MediaPipe's x is a fraction of the width and y of the height, so on 640×480 "0.1 in x" = 64 px but "0.1 in y" = 48 px. Without this, the same hand shape would look different on a 4:3 webcam and a 16:9 video.
+  2. **Body frame:** origin = midpoint of the shoulders, unit = shoulder width. Standing left/right or near/far gives the same numbers.
+  3. **One reference per window (median), not per frame:** shoulders jitter too, and a per-frame reference would shake every point in that frame together. The median also ignores a few bad shoulder detections and covers frames where the body was missed.
+  4. **Hands = wrist position in the body frame (where) + 20 finger points relative to the wrist (shape).** Fingers are divided by shoulder width, not hand size: a hand turning sideways looks narrower, and that orientation is part of the sign.
+  5. **Missing parts** stay zeros, and 3 presence flags (pose, left, right) are appended → 162 features per frame.
+- Alternatives considered: per-frame reference; scaling hands by hand size; leaving coordinates as MediaPipe gives them.
+- Why: The model should learn the sign, not where the signer stood or how far the camera was.
+- Evidence / result: `tests/test_normalize.py`: output unchanged (to 1e-4) when the whole person is shifted, scaled ×0.5 and ×1.7, or seen at 4:3 vs 16:9; shoulder width comes out as 1.0. **"What broke before it existed"** can't be answered honestly yet: no model has been trained. Phase 3 will measure accuracy with vs without normalization.
+
+## Mirroring for left-handed signers  (Phase 2, 2026-10-22)
+- Decision: `mirror()` flips a normalized sequence left↔right (x → −x, swap every left/right pose pair and the two hand slots). Used in Phase 3 as augmentation.
+- Alternatives considered: detecting the dominant hand and always moving it into one slot.
+- Why: Because normalized coordinates are centred on the body midline, mirroring is one sign flip plus swaps. It's simple and exact (mirroring twice = original). Training on both versions teaches the model that a left-handed sign means the same thing.
+- Evidence / result: `test_mirror_twice_is_identity_and_swaps_hands`.
+
+## Q5. How One Euro smoothing works, and the comparison with Kalman  (Phase 2, 2026-10-22)
+- Decision: Both written by hand in `src/preprocess/smoothing.py`, both vectorized over all 159 numbers. Default for now: One Euro (min_cutoff = 1 Hz, beta = 10, d_cutoff = 1 Hz). Final choice pending real webcam data.
+- How One Euro works: exponential smoothing `x̂ = a·x + (1−a)·x̂_prev` with `a = r/(r+1)`, `r = 2π·fc·dt`. The cutoff `fc = min_cutoff + beta·|speed|` rises with speed: a still hand gets a low cutoff (heavy smoothing, no jitter), a fast hand a high cutoff (light smoothing, little lag). Speed is itself noisy, so it's smoothed with a fixed cutoff first.
+- How the Kalman filter works: constant-velocity model per number. Each frame it predicts (position + velocity·dt), then corrects towards the measurement by the Kalman gain, which depends on q (how fast velocity may change) and r (how noisy MediaPipe is).
+- Missing data: both filters keep their state through gaps up to 0.3 s (a flicker), and start fresh after longer gaps (otherwise the point would "drag" in from where the hand was long ago).
+- Alternatives considered: moving average (lags on every movement); scipy filters (not allowed by project rules, and non-causal ones can't run live).
+- Evidence / result, **synthetic data** (noise std 0.004 ≈ 2.5 px, assumed, not measured):
+  | Filter | Jitter left | Error vs truth, smooth motion (raw = 0.0039) | Error 0.2 s after a fast jump |
+  |---|---|---|---|
+  | One Euro (1 Hz, beta 10) | 0.61× | 0.0095 (worse than raw) | 0.000 |
+  | One Euro, beta 0 (plain low-pass) | 0.33× | 0.0300 | 0.074 |
+  | Kalman (q = 1) | 0.65× | 0.0035 (better than raw) | 0.017 |
+  - On a still hand, One Euro removes ~50%+ of the noise; Kalman with q tuned for motion removes only ~15%.
+  - **Finding:** One Euro adapts (smooth when still, responsive when moving) but lags slightly on smooth continuous motion. Kalman with one fixed q must pick one: smooth when still OR responsive. Neither is strictly better.
+  - Real webcam numbers: **pending** (`python -m src.preprocess.jitter_test --record 10`). The final choice will also use Phase 3 accuracy with each filter vs no smoothing, which is what matters for the model.
+
+## Smoothing → fill gaps → normalize → resample (order)  (Phase 2, 2026-10-22)
+- Decision: Smoothing runs first, frame by frame as frames arrive. Gap filling, normalization and resampling run on a finished window.
+- Alternatives considered: fill gaps first, then smooth.
+- Why: Filling a gap needs the frame *after* the gap. Live, we don't have the future, so a streaming filter can't wait for it. Running smoothing first (causal) and the rest on a window means **live and offline use the exact same code**, which matters for the Python/JS parity test in Phase 7.
+- Evidence / result: `src/preprocess/pipeline.py` has the two stages; `preprocess_clip` = stage 1 + stage 2.
+
+## Short-gap interpolation (max 0.3 s)  (Phase 2, 2026-10-22)
+- Decision: If a part is missing and the valid frames on both sides are ≤ 0.3 s apart, draw a straight line between them. Longer gaps and gaps at the window edges stay missing.
+- Alternatives considered: holding the last value; filling every gap.
+- Why: 1–3 frame dropouts are MediaPipe failures (blur, overlapping fingers), not the hand leaving. Longer gaps probably mean the hand really left, and inventing data there would teach the model fake motion. Seconds, not frame counts, because frame rates differ between sources. 0.3 s is a judgement call, not tuned.
+- Evidence / result: `tests/test_masks.py`.
+
+## T = 30 frames per window, resampled by time  (Phase 2, 2026-10-22)
+- Decision: Every window is resampled to 30 frames, at evenly spaced *times*. Where a part is missing in one of the two neighbouring frames, the nearest frame is copied instead of blending a real point with zeros.
+- Alternatives considered: T = 16 / 64; resampling by frame index; padding instead of resampling.
+- Why: The webcam runs at ~15 FPS, so a 2-second live window is ~30 frames: live windows need almost no resampling. A 30×30 attention matrix is tiny, which keeps the model fast in the browser. Resampling by time keeps speed correct when frames are dropped. **Tentative:** to re-check against INCLUDE clip lengths after download.
+- Evidence / result: `tests/test_resample.py`.
+
+## Batch extractor: resumable, parallel, one Holistic per video  (Phase 2, 2026-10-22)
+- Decision: Skip videos whose `.npz` exists; run 4 worker processes; create a new Holistic per video; timestamps from frame index ÷ FPS; failures logged, not fatal.
+- Why: Thousands of videos take hours, so the run must survive being stopped. In video mode Holistic tracks points from the previous frame, so reusing one instance would leak tracking from one clip into the next. Container timestamps are unreliable with some codecs.
+- Open issue: INCLUDE's folder layout may not identify the signer of each video (to check after download). Without signer IDs there is no signer-independent split, which is the headline metric. `signer` is left empty until then.
+- Evidence / result: tested on generated videos with 2 workers; the second run skips everything.

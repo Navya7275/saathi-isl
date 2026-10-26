@@ -16,9 +16,11 @@ import numpy as np
 from src.preprocess.masks import PART_SLICES
 
 
-def resample(frames, presence, t, T):
+def resample(frames, presence, t, T, start=None, end=None):
     """
     frames: (N, D), presence: (N, 3) bool, t: (N,) seconds, T: target length.
+    start, end: time range to sample (default: first to last frame). Used by
+                augmentation to crop a little off either end.
     returns (T, D) float32, (T, 3) bool
     """
     frames = np.asarray(frames, dtype=np.float64)
@@ -30,7 +32,7 @@ def resample(frames, presence, t, T):
     if n == 1:
         return np.repeat(frames, T, 0).astype(np.float32), np.repeat(presence, T, 0)
 
-    targets = np.linspace(t[0], t[-1], T)
+    targets = np.linspace(t[0] if start is None else start, t[-1] if end is None else end, T)
     # For each target time: index i1 of the first frame at or after it, i0 = the one before.
     i1 = np.clip(np.searchsorted(t, targets, side="left"), 1, n - 1)
     i0 = i1 - 1

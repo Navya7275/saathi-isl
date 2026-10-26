@@ -12,7 +12,12 @@ numpy==1.26.4
 # Plots (jitter plot, later confusion matrices). Already pulled in by mediapipe; pinned explicitly.
 matplotlib==3.11.2
 
+# Model training. CUDA 12.8 build for the RTX 4060 (driver supports CUDA 13.1):
+#   pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0
+pyyaml==6.0.3
+
 # Tests
 pytest==9.1.1
 
-# Added in later phases: torch, onnx, onnxruntime, pyyaml
+# Added in later phases: onnx, onnxruntime

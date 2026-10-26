@@ -51,6 +51,40 @@ Synthetic signals with known truth, 15 FPS, Gaussian noise std 0.004 in MediaPip
 | thank_you | 21 | 85% | 76% | 2.4 s |
 | today | 14 | 98% | 64% | 1.9 s |
 
+## Phase 3 — 10-word isolated sign recognition  (2026-10-26)
+
+Data: INCLUDE, 10 words (`data/splits/vocab_10.txt`), 167 clips. Features: (30 frames × 162), One Euro smoothing, augmentation on. Models: `src/train/config.yaml` (d_model 64, 2 layers / 2 RNN layers). Training: AdamW lr 1e-3, label smoothing 0.1, cosine schedule, early stopping on val loss (patience 60). RTX 4060, ~30 s per run.
+
+### Held-out recording sessions — the meaningful number
+
+4-fold cross-validation where whole recording sessions (runs of consecutive camera file numbers = one person, one sitting) are held out (`src/train/session_split.py`). Stricter than the official split, but **not guaranteed signer-independent**: INCLUDE has no signer IDs, and one person may have recorded several sessions.
+
+| Model | Test accuracy (mean ± std over 4 folds) | Macro-F1 | Pooled correct | Params | CPU latency / window |
+|---|---|---|---|---|---|
+| **Transformer (hand-written)** | **0.891 ± 0.051** | **0.894 ± 0.049** | 149 / 167 | 78,154 | 0.69 ms |
+| GRU (bidirectional) | 0.881 ± 0.089 | 0.862 ± 0.102 | 148 / 167 | 48,842 | 2.12 ms |
+| LSTM (bidirectional) | 0.745 ± 0.025 | 0.707 ± 0.037 | 124 / 167 | 61,386 | 0.49 ms |
+
+- Transformer vs GRU: **one clip apart — a tie within noise**. Transformer is more consistent across folds and ~3× faster on CPU.
+- Both beat the LSTM clearly; the LSTM over-predicts "hello" (today → hello 9/14).
+- Per-fold test sets are 33–53 clips; one clip ≈ 2–3%.
+
+Per-word recall (Transformer, pooled): hello 100%, money 100%, today 100%, hospital 95%, doctor 93%, bathroom 86%, medicine 86%, sick 81%, thank you 81%, patient 71%.
+
+Most confused pairs (Transformer, true → predicted): thank you ↔ sick (3 each way), patient → medicine (3), medicine → doctor (2). Confusion matrix: `docs/confusion_transformer_sessions.png`.
+
+### INCLUDE official split — optimistic, reported for comparison only
+
+Official train/val/test lists (122 / 13 / 32 clips), 3 seeds each. Test clips are mostly repeats from the same recording session as training clips, so this measures "same person, same sitting".
+
+| Model | Test accuracy (mean ± std, 3 seeds) | Macro-F1 |
+|---|---|---|
+| Transformer | 1.000 ± 0.000 | 1.000 ± 0.000 |
+| GRU | 1.000 ± 0.000 | 1.000 ± 0.000 |
+| LSTM | 0.990 ± 0.015 | 0.990 ± 0.015 |
+
+The gap (≈100% → ≈89%) is how much the official split overstates performance on unseen sessions.
+
 ## Phase 2 — smoothing on REAL webcam data
 
 Pending: `python -m src.preprocess.jitter_test --record 10` (writes `docs/jitter.png`).

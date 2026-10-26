@@ -12,7 +12,10 @@ MediaPipe is used only for keypoint extraction. Everything after it — normaliz
 |---|---|
 | 1. Live keypoints | ✅ done (FPS limited by webcam, see `docs/results.md`) |
 | 2. Smoothing, normalization, recorder | 🚧 code + tests done; real-webcam jitter measurement pending |
-| 3–8 | not started |
+| 3. Hand-written Transformer + baselines | 🚧 10 words: 89% on held-out recording sessions (ties GRU, beats LSTM); live webcam test pending |
+| 4+ | not started |
+
+Results and how they were measured: [`docs/results.md`](docs/results.md). The INCLUDE official split gives ~100% for every model, because its test clips are repeats from training sessions; the held-out-session number is the honest one.
 
 ## Run it (Windows)
 
@@ -27,6 +30,16 @@ py -3.11 -m venv .venv
 .venv\Scripts\python -m src.extract.extract_videos --input data/raw/include --output data/keypoints/include
 .venv\Scripts\python -m src.extract.replay CLIP.npz --view compare        # raw vs smoothed skeleton
 .venv\Scripts\python -m src.preprocess.jitter_test --record 10            # measure webcam jitter
+
+# Model
+.venv\Scripts\python -m src.extract.download_include --vocab data/splits/vocab_10.txt   # only the videos needed
+.venv\Scripts\python -m src.train.train                                   # train (src/train/config.yaml)
+.venv\Scripts\python -m src.train.compare --split sessions                # Transformer vs GRU vs LSTM
+.venv\Scripts\python -m src.realtime.live_predict                         # live webcam prediction
+
+## Data
+
+Trained on a subset of **INCLUDE** (Sridhar et al., "INCLUDE: A Large Scale Dataset for Indian Sign Language Recognition", ACM Multimedia 2020), CC BY 4.0, signed by students of St. Louis School for the Deaf, Chennai: https://zenodo.org/records/4010759
 ```
 
 ## Limitations

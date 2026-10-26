@@ -125,6 +125,38 @@ Every non-trivial decision, with alternatives and evidence. Format from `SAATHI_
 - Why: The webcam runs at ~15 FPS, so a 2-second live window is ~30 frames: live windows need almost no resampling. A 30×30 attention matrix is tiny, which keeps the model fast in the browser. Resampling by time keeps speed correct when frames are dropped. **Tentative:** to re-check against INCLUDE clip lengths after download.
 - Evidence / result: `tests/test_resample.py`.
 
+## Q5. How attention is computed (draft — rewrite in my own words)  (Phase 3, 2026-10-26)
+- Decision: Scaled dot-product attention, multi-head split/merge, sinusoidal positional encoding, feed-forward block and pre-norm encoder layer all written by hand in `src/models/attention.py`. PyTorch's `nn.MultiheadAttention` / `nn.TransformerEncoderLayer` appear only in `tests/test_attention.py`.
+- How it works, simply:
+  1. Each of the 30 frames becomes a 64-number vector. From it, three learned projections make a **query** (what this frame is looking for), a **key** (what this frame offers) and a **value** (what it passes on).
+  2. Score every pair of frames: query_i · key_j. A high score means frame j is relevant to frame i.
+  3. Divide by √(head size). Without this, scores grow with vector length, softmax becomes almost one-hot and gradients vanish.
+  4. Softmax each row, giving weights that sum to 1.
+  5. Each frame's output = weighted sum of all frames' values. So a frame in the middle of a sign can pull in information from the start and the end.
+  6. **Multi-head:** split the 64 numbers into 4 heads of 16 and run steps 1–5 in each, so different heads can focus on different things (e.g. hand shape vs movement), then join them and mix with one more projection.
+  7. **Positional encoding:** attention alone ignores order (shuffle the frames and you get the same outputs, shuffled; a test proves this). Adding a fixed sin/cos pattern per position lets the model tell "up then down" from "down then up".
+  8. **Encoder layer** = attention + per-frame feed-forward network, each wrapped in LayerNorm and a residual connection (x + block(norm(x))).
+- Alternatives considered: learned positional embeddings (fine for fixed T = 30, but sinusoidal has nothing to learn on tiny data); post-norm (original Transformer; less stable on small data); a [CLS] token instead of mean-pooling (one more thing to learn from 100 clips).
+- Evidence / result: with the same weights, my attention and encoder layer match PyTorch's to within 1e-5, with and without a padding mask (`tests/test_attention.py`).
+
+## INCLUDE's official split is not signer-independent → held-out sessions  (Phase 3, 2026-10-26)
+- Decision: The headline number is 4-fold cross-validation over whole **recording sessions** (`src/train/session_split.py`). The official split is still reported, labelled "optimistic".
+- Alternatives considered: trust the official split; leave-one-session-out (too many runs for little gain); wait for signer IDs (INCLUDE doesn't publish them).
+- Why: Every model scored ~100% on the official split. Camera file numbers showed why: a signer records each word 3–4 times in a row (e.g. doctor = MVI_4470, 4471, 4472, 4473), and the test clip is usually one of those repeats (4471) while the others are in training. That tests "same person, same sitting, minutes later". Grouping runs of consecutive numbers into sessions and holding out whole sessions removes that leak.
+- Limitation, stated everywhere this number appears: one person may have recorded several sessions, so this is **session-independent, not guaranteed signer-independent**.
+- Evidence / result: official ≈ 100% vs held-out sessions 89% (Transformer). All 3 models are indistinguishable on the official split but clearly different on sessions, so the official split couldn't even pick a model.
+
+## Final model for 10 words: Transformer  (Phase 3, 2026-10-26)
+- Decision: Use the hand-written Transformer (d_model 64, 4 heads, 2 layers, 78k params).
+- Alternatives considered: GRU (same accuracy), LSTM (clearly worse).
+- Why: On held-out sessions it ties with the GRU (149 vs 148 of 167 correct, **not a significant difference**), with lower variance across folds (±5% vs ±9%) and ~3× lower CPU latency (0.69 vs 2.12 ms per window), which matters for the phone/browser. Honest framing: "matches a strong GRU baseline at lower latency", **not** "beats it".
+- Evidence / result: `docs/results.md`, Phase 3 tables; `docs/confusion_transformer_sessions.png`.
+
+## Training choices for tiny data  (Phase 3, 2026-10-26)
+- Decision: small model (64 wide, 2 layers); augmentation; AdamW with weight decay 0.01; label smoothing 0.1; cosine learning-rate schedule; gradient clipping at 1.0; early stopping on **validation loss** (patience 60); every run seeded.
+- Why: ~80–120 training clips for 10 classes is tiny, so everything leans against memorising. Early stopping uses loss, not accuracy, because with 13–53 validation clips accuracy moves in big jumps while loss changes smoothly. Results are repeated over seeds/folds because one run can be lucky by a few clips.
+- Not yet measured: how much each choice helps. Augmentation on/off and smoothing on/off are planned ablations (they also answer Q3's "what broke before normalization").
+
 ## Batch extractor: resumable, parallel, one Holistic per video  (Phase 2, 2026-10-22)
 - Decision: Skip videos whose `.npz` exists; run 4 worker processes; create a new Holistic per video; timestamps from frame index ÷ FPS; failures logged, not fatal.
 - Why: Thousands of videos take hours, so the run must survive being stopped. In video mode Holistic tracks points from the previous frame, so reusing one instance would leak tracking from one clip into the next. Container timestamps are unreliable with some codecs.

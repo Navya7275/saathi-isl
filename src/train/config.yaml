@@ -14,6 +14,7 @@ preprocess:
   T: 30                 # frames per window (docs/why.md)
   smoothing: one_euro   # one_euro | kalman | none
   max_gap_s: 0.3
+  normalize: true       # false only for the ablation (raw MediaPipe coordinates)
 
 augment:
   enabled: true         # set false to measure how much augmentation helps

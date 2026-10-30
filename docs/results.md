@@ -73,6 +73,21 @@ Per-word recall (Transformer, pooled): hello 100%, money 100%, today 100%, hospi
 
 Most confused pairs (Transformer, true → predicted): thank you ↔ sick (3 each way), patient → medicine (3), medicine → doctor (2). Confusion matrix: `docs/confusion_transformer_sessions.png`.
 
+### Ablations — what each preprocessing step is worth  (2026-10-30)
+
+Transformer, same 10 words, same 4 held-out-session folds, one change at a time. Mirroring/rotation augmentation only makes sense in body-centred coordinates, so "no normalization" is compared against "normalization without augmentation" (the only difference between those two rows is normalization).
+
+| Variant | Test accuracy (mean ± std, 4 folds) | Macro-F1 | Change vs full |
+|---|---|---|---|
+| Full (normalize + One Euro + augmentation) | 0.891 ± 0.051 | 0.894 ± 0.049 | — |
+| No augmentation | 0.909 ± 0.038 | 0.909 ± 0.044 | +1.8 (within noise) |
+| **No normalization**, no augmentation | **0.468 ± 0.136** | **0.356 ± 0.147** | **−44 vs no-aug row** |
+| No smoothing | 0.889 ± 0.052 | 0.889 ± 0.039 | −0.2 (within noise) |
+| Kalman instead of One Euro | 0.864 ± 0.049 | 0.854 ± 0.060 | −2.7 (within noise) |
+
+- Normalization is the only step with a large, clear effect.
+- Augmentation and smoothing show no measurable gain on these 10 words. INCLUDE videos are steady 1080p recordings, so jitter is low; a webcam may differ (jitter test pending).
+
 ### INCLUDE official split — optimistic, reported for comparison only
 
 Official train/val/test lists (122 / 13 / 32 clips), 3 seeds each. Test clips are mostly repeats from the same recording session as training clips, so this measures "same person, same sitting".

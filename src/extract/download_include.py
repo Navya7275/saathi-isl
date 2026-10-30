@@ -131,6 +131,7 @@ def main():
     ap.add_argument("--vocab", required=True, help="text file, one word per line (INCLUDE label style)")
     ap.add_argument("--out", default="data/raw/include")
     ap.add_argument("--list-only", action="store_true", help="show what would be downloaded, then stop")
+    ap.add_argument("--workers", type=int, default=4, help="parallel downloads")
     args = ap.parse_args()
 
     words = {w.strip() for w in open(args.vocab, encoding="utf-8") if w.strip()}
@@ -171,26 +172,36 @@ def main():
         print("Example paths:", *[i.filename for *_, i in plan[:3]], sep="\n  ")
         return
 
-    done = 0
-    t0 = time.perf_counter()
-    for key, url, size, info in plan:
+    def fetch(job):
+        """Download one video. Each call opens its own connection, so jobs can run in parallel."""
+        key, url, size, info = job
         rel = info.filename.replace("\\", "/")
         if not rel.split("/")[0] in needed_cats:  # keep Category/Word/file layout
             rel = f"{key.rsplit('_', 1)[0]}/{rel}"
         dest = os.path.join(args.out, *rel.split("/"))
         if os.path.exists(dest) and os.path.getsize(dest) == info.file_size:
-            done += 1
-            continue
+            return rel, True
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with zipfile.ZipFile(HttpRangeFile(url, size)) as z, z.open(info) as src, \
                 open(dest + ".part", "wb") as out:
             while chunk := src.read(4 << 20):
                 out.write(chunk)
         os.replace(dest + ".part", dest)
-        done += 1
-        el = time.perf_counter() - t0
-        print(f"[{done}/{len(plan)}] {rel}  ({el / 60:.1f} min elapsed)")
-    print(f"Done: {done} videos in {args.out}")
+        return rel, False
+
+    # Threads are fine here: the work is waiting on the network, not the CPU.
+    # Zenodo seems to cap speed per connection, so a few at once is faster overall.
+    from concurrent.futures import ThreadPoolExecutor
+    done = skipped = 0
+    t0 = time.perf_counter()
+    with ThreadPoolExecutor(args.workers) as pool:
+        for rel, was_there in pool.map(fetch, plan):
+            done += 1
+            skipped += was_there
+            if not was_there:
+                print(f"[{done}/{len(plan)}] {rel}  ({(time.perf_counter() - t0) / 60:.1f} min elapsed)",
+                      flush=True)
+    print(f"Done: {done} videos in {args.out} ({skipped} were already there)")
 
 
 if __name__ == "__main__":

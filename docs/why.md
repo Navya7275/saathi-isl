@@ -83,7 +83,8 @@ Every non-trivial decision, with alternatives and evidence. Format from `SAATHI_
   5. **Missing parts** stay zeros, and 3 presence flags (pose, left, right) are appended → 162 features per frame.
 - Alternatives considered: per-frame reference; scaling hands by hand size; leaving coordinates as MediaPipe gives them.
 - Why: The model should learn the sign, not where the signer stood or how far the camera was.
-- Evidence / result: `tests/test_normalize.py`: output unchanged (to 1e-4) when the whole person is shifted, scaled ×0.5 and ×1.7, or seen at 4:3 vs 16:9; shoulder width comes out as 1.0. **"What broke before it existed"** can't be answered honestly yet: no model has been trained. Phase 3 will measure accuracy with vs without normalization.
+- Evidence / result: `tests/test_normalize.py`: output unchanged (to 1e-4) when the whole person is shifted, scaled ×0.5 and ×1.7, or seen at 4:3 vs 16:9; shoulder width comes out as 1.0.
+- **What broke without it (measured 2026-10-30):** same Transformer, same held-out sessions, raw MediaPipe coordinates instead of normalized ones: accuracy **0.909 → 0.468**, macro-F1 0.909 → 0.356, and much less stable across folds (±0.136 vs ±0.038). Raw coordinates mix *where the signer stood and how far from the camera* into every number, so the model partly learned session/position instead of the sign, and that doesn't transfer to a new session. It's the single biggest effect of any preprocessing step (`docs/results.md`, Ablations).
 
 ## Mirroring for left-handed signers  (Phase 2, 2026-10-22)
 - Decision: `mirror()` flips a normalized sequence left↔right (x → −x, swap every left/right pose pair and the two hand slots). Used in Phase 3 as augmentation.
@@ -105,7 +106,8 @@ Every non-trivial decision, with alternatives and evidence. Format from `SAATHI_
   | Kalman (q = 1) | 0.65× | 0.0035 (better than raw) | 0.017 |
   - On a still hand, One Euro removes ~50%+ of the noise; Kalman with q tuned for motion removes only ~15%.
   - **Finding:** One Euro adapts (smooth when still, responsive when moving) but lags slightly on smooth continuous motion. Kalman with one fixed q must pick one: smooth when still OR responsive. Neither is strictly better.
-  - Real webcam numbers: **pending** (`python -m src.preprocess.jitter_test --record 10`). The final choice will also use Phase 3 accuracy with each filter vs no smoothing, which is what matters for the model.
+  - Real webcam numbers: **pending** (`python -m src.preprocess.jitter_test --record 10`).
+  - Effect on accuracy (10 words, held-out sessions, 2026-10-30): One Euro 0.891, none 0.889, Kalman 0.864, all **within noise**. On INCLUDE's steady 1080p videos smoothing doesn't change accuracy. One Euro stays the default because live webcam input is shakier (to confirm with the jitter test), and it costs almost nothing.
 
 ## Smoothing → fill gaps → normalize → resample (order)  (Phase 2, 2026-10-22)
 - Decision: Smoothing runs first, frame by frame as frames arrive. Gap filling, normalization and resampling run on a finished window.
@@ -155,7 +157,7 @@ Every non-trivial decision, with alternatives and evidence. Format from `SAATHI_
 ## Training choices for tiny data  (Phase 3, 2026-10-26)
 - Decision: small model (64 wide, 2 layers); augmentation; AdamW with weight decay 0.01; label smoothing 0.1; cosine learning-rate schedule; gradient clipping at 1.0; early stopping on **validation loss** (patience 60); every run seeded.
 - Why: ~80–120 training clips for 10 classes is tiny, so everything leans against memorising. Early stopping uses loss, not accuracy, because with 13–53 validation clips accuracy moves in big jumps while loss changes smoothly. Results are repeated over seeds/folds because one run can be lucky by a few clips.
-- Not yet measured: how much each choice helps. Augmentation on/off and smoothing on/off are planned ablations (they also answer Q3's "what broke before normalization").
+- Measured on 10 words (2026-10-30, `docs/results.md` Ablations): **augmentation gave no measurable gain** (0.891 with vs 0.909 without, within noise). Kept for now because the 30-word run and live webcam use may need it; to be re-measured at 30 words and dropped if it still doesn't help.
 
 ## Batch extractor: resumable, parallel, one Holistic per video  (Phase 2, 2026-10-22)
 - Decision: Skip videos whose `.npz` exists; run 4 worker processes; create a new Holistic per video; timestamps from frame index ÷ FPS; failures logged, not fatal.

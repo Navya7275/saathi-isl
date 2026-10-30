@@ -33,6 +33,7 @@ class PreprocessConfig:
     smoothing: str = "one_euro"       # "one_euro", "kalman", or "none"
     smoothing_params: dict = field(default_factory=dict)  # empty = filter defaults
     max_gap_s: float = 0.3            # fill missing-part gaps up to this long
+    normalize: bool = True            # False = feed raw MediaPipe coords (ablation only)
 
 
 def smooth(frames, t, cfg: PreprocessConfig):
@@ -49,7 +50,7 @@ def window_to_features(frames, t, width, height, cfg: PreprocessConfig):
     """
     presence = part_presence(frames)
     frames, presence = interpolate_gaps(frames, presence, t, cfg.max_gap_s)
-    norm = normalize(frames, presence, width, height)
+    norm = normalize(frames, presence, width, height) if cfg.normalize else frames.astype(np.float32)
     norm, presence = resample(norm, presence, t, cfg.T)
     return np.concatenate([norm, presence.astype(np.float32)], axis=1)
 

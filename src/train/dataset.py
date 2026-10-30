@@ -62,7 +62,7 @@ def prepare_clip(clip, pp: PreprocessConfig):
     sm = smooth(clip["frames"], clip["t"], pp)
     pres = part_presence(sm)
     sm, pres = interpolate_gaps(sm, pres, clip["t"], pp.max_gap_s)
-    norm = normalize(sm, pres, clip["width"], clip["height"])
+    norm = normalize(sm, pres, clip["width"], clip["height"]) if pp.normalize else sm.astype(np.float32)
     return norm, pres, np.asarray(clip["t"], dtype=np.float64)
 
 

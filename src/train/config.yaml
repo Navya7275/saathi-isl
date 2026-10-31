@@ -1,10 +1,10 @@
 # Training config. Every run saves a copy of this next to its checkpoint.
-run_name: transformer_10w
+run_name: transformer_30w
 seed: 0
 
 data:
   keypoint_root: data/keypoints/include
-  vocab: data/splits/vocab_10.txt
+  vocab: data/splits/vocab_30.txt
   # INCLUDE's official split lists
   train_split: data/splits/include/include_train.txt
   val_split: data/splits/include/include_val.txt
@@ -18,6 +18,7 @@ preprocess:
 
 augment:
   enabled: true         # set false to measure how much augmentation helps
+  p_mirror: 0.0         # mirroring HURT by ~19 points on 30 words (docs/why.md); off
 
 model:
   type: transformer     # transformer | gru | lstm

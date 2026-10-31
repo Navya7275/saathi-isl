@@ -12,10 +12,11 @@ MediaPipe is used only for keypoint extraction. Everything after it — normaliz
 |---|---|
 | 1. Live keypoints | ✅ done (FPS limited by webcam, see `docs/results.md`) |
 | 2. Smoothing, normalization, recorder | 🚧 code + tests done; real-webcam jitter measurement pending |
-| 3. Hand-written Transformer + baselines | 🚧 10 words: 89% on held-out recording sessions (ties GRU, beats LSTM); live webcam test pending |
-| 4+ | not started |
+| 3. Hand-written Transformer + baselines | ✅ 10 words: 89% on held-out recording sessions; live webcam test pending |
+| 4. Scale up + honest evaluation | ✅ 30 words: **79% on held-out recording sessions** (ties GRU 79%, beats LSTM 64%) |
+| 5+ | not started |
 
-Results and how they were measured: [`docs/results.md`](docs/results.md). The INCLUDE official split gives ~100% for every model, because its test clips are repeats from training sessions; the held-out-session number is the honest one.
+Results and how they were measured: [`docs/results.md`](docs/results.md). INCLUDE's official split gives ~96% at 30 words because its test clips are repeats from training sessions; the held-out-session number is the honest one. Known weak spots (good ↔ office, I ↔ you) and other limitations: [`docs/limitations.md`](docs/limitations.md).
 
 ## Run it (Windows)
 

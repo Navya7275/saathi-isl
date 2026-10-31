@@ -3,7 +3,7 @@ Live webcam sign prediction (isolated signs; no sentence logic yet — Phase 5).
 
 Run (from the project root):
     python -m src.realtime.live_predict                               # default model
-    python -m src.realtime.live_predict --run runs/transformer_10w_seed0
+    python -m src.realtime.live_predict --run runs/transformer_10w_seed0     # older 10-word model
 
 How it works, per camera frame:
   1. MediaPipe -> 159 raw keypoints
@@ -37,7 +37,7 @@ from src.train.eval import load_run
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="runs/transformer_10w_seed0")
+    ap.add_argument("--run", default="runs/transformer_30w_final_seed0")
     ap.add_argument("--window", type=float, default=2.4, help="seconds per window (median INCLUDE clip)")
     ap.add_argument("--every", type=int, default=3, help="predict every N frames")
     ap.add_argument("--camera", type=int, default=0)

@@ -77,7 +77,9 @@ def make_datasets(cfg, items=None):
     d = cfg["data"]
     vocab = read_vocab(d["vocab"])
     pp = PreprocessConfig(**cfg["preprocess"])
-    aug = AugmentConfig() if cfg["augment"]["enabled"] else None
+    # Any AugmentConfig field can be set in the config's augment: section (e.g. p_mirror: 0).
+    aug_params = {k: v for k, v in cfg["augment"].items() if k != "enabled"}
+    aug = AugmentConfig(**aug_params) if cfg["augment"]["enabled"] else None
     if items is None:
         items = [find_clips(d["keypoint_root"], vocab, d[s])
                  for s in ("train_split", "val_split", "test_split")]

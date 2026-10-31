@@ -159,6 +159,34 @@ Every non-trivial decision, with alternatives and evidence. Format from `SAATHI_
 - Why: ~80–120 training clips for 10 classes is tiny, so everything leans against memorising. Early stopping uses loss, not accuracy, because with 13–53 validation clips accuracy moves in big jumps while loss changes smoothly. Results are repeated over seeds/folds because one run can be lucky by a few clips.
 - Measured on 10 words (2026-10-30, `docs/results.md` Ablations): **augmentation gave no measurable gain** (0.891 with vs 0.909 without, within noise). Kept for now because the 30-word run and live webcam use may need it; to be re-measured at 30 words and dropped if it still doesn't help.
 
+## 30-word vocabulary  (Phase 4, 2026-10-30)
+- Decision: `data/splits/vocab_30.txt` = the 10 Phase-3 words + how are you, good morning, pleased, healthy, good, bad, bank, bill, price, card, office, police, location, I, you, time, tomorrow, hour, train ticket, letter.
+- Alternatives considered: more pronouns (he/she); random INCLUDE words.
+- Why: words useful at a hospital/bank/railway counter that exist in INCLUDE. He/she left out because they're likely the same pointing sign (unverified).
+- Evidence / result: 533 videos, 4–7 sessions per word. Downloaded only those videos (6.85 GB of 56.8 GB) with HTTP range requests, 4 in parallel (~6× faster than one at a time).
+
+## Mirroring augmentation turned OFF  (Phase 4, 2026-10-31)
+- Decision: `augment.p_mirror: 0`. All other augmentations stay on.
+- Alternatives considered: keep mirroring (planned in Phase 2 to cover left-handed signers); drop all augmentation.
+- Why: On 30 words, mirroring cost ~19 points (0.794 without vs 0.603 with). Every other augmentation part was tested by switching it off alone; none hurt, and together they add ~6.5 points over no augmentation. Likely reason: INCLUDE signers sign right-handed, so mirrored copies (sign in the left-hand slot, on the other side of the face) never appear at test time and waste half the training signal. Where a sign happens relative to the face can be what separates two signs, and mirroring erases that. My first guess (hand dropout erasing short signs) was wrong; the ablation showed it.
+- Consequence: left-handed signers aren't covered by training. Planned fix: **handedness canonicalisation**. Detect the more active hand; if it's the left, mirror the clip *before* the model, both in training and live. The model always sees "dominant hand = right" and left-handers still work.
+- Evidence / result: `docs/results.md`, Phase 4 augmentation table.
+
+## Final 30-word model: Transformer (ties GRU)  (Phase 4, 2026-10-31)
+- Decision: Keep the hand-written Transformer.
+- Alternatives considered: GRU (same accuracy, fewer parameters); LSTM.
+- Why: Held-out sessions: Transformer 0.794 ± 0.026 vs GRU 0.793 ± 0.032 (2 of 533 clips apart, a tie). Transformer is ~2.4× faster per window on CPU (1.90 vs 4.56 ms), and attention runs well in the browser later. LSTM is clearly worse (0.639). Honest framing for the resume: "matches a GRU baseline", not "beats".
+- Evidence / result: `docs/results.md`, Phase 4.
+
+## good ↔ office and I ↔ you are keypoint limits, not bugs  (Phase 4, 2026-10-31)
+- Decision: Report them as limitations. Candidate fix for the app: drop "office" from the counter vocabulary (less useful than "good" at a hospital), pending a check of how the two signs really differ.
+- Why: Both Transformer and GRU confuse good↔office ~29 times, so it's not one model's weakness. Rendering both signs as skeletons (`docs/good_vs_office.png`) shows nearly the same motion. Data checked: no duplicate files, different sessions. I↔you differ mainly towards/away from the camera (depth), which MediaPipe estimates poorly from one camera.
+- Evidence / result: without good/office, the same predictions score ~0.84 on 28 words (rough estimate, not retrained).
+
+## Bug found: 4 clips silently dropped  (Phase 4, 2026-10-31)
+- What: INCLUDE keeps 4 videos one folder deeper (`35. Bank/Extra 2/`, `36. Location/Extra 2/`). Labels were read from the innermost folder name ("Extra 2"), so those clips matched no word and were skipped without an error.
+- Fix: the label comes from the word folder, always the 2nd part of the path. Found because the clip count (529) didn't match the download count (533); counts are now checked after every data step.
+
 ## Batch extractor: resumable, parallel, one Holistic per video  (Phase 2, 2026-10-22)
 - Decision: Skip videos whose `.npz` exists; run 4 worker processes; create a new Holistic per video; timestamps from frame index ÷ FPS; failures logged, not fatal.
 - Why: Thousands of videos take hours, so the run must survive being stopped. In video mode Holistic tracks points from the previous frame, so reusing one instance would leak tracking from one clip into the next. Container timestamps are unreliable with some codecs.

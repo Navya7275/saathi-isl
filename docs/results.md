@@ -51,6 +51,56 @@ Synthetic signals with known truth, 15 FPS, Gaussian noise std 0.004 in MediaPip
 | thank_you | 21 | 85% | 76% | 2.4 s |
 | today | 14 | 98% | 64% | 1.9 s |
 
+## Phase 4 — 30-word isolated sign recognition  (2026-10-31)
+
+Data: INCLUDE, 30 words (`data/splits/vocab_30.txt`), 533 clips, 4–7 recording sessions per word. Same pipeline and model sizes as Phase 3. **Augmentation without mirroring** (see below). RTX 4060.
+
+### Held-out recording sessions (4 folds) — the headline
+
+| Model | Test accuracy (mean ± std) | Macro-F1 | Pooled correct | Params | CPU latency / window |
+|---|---|---|---|---|---|
+| **Transformer (hand-written)** | **0.794 ± 0.026** | 0.777 ± 0.035 | 423 / 533 | 79,454 | 1.90 ms |
+| GRU | 0.793 ± 0.032 | 0.789 ± 0.033 | 421 / 533 | 50,142 | 4.56 ms |
+| LSTM | 0.639 ± 0.052 | 0.612 ± 0.076 | — | 62,686 | 1.18 ms |
+
+Transformer and GRU tie (2 clips apart out of 533); both clearly beat the LSTM. Latencies were measured while other jobs ran on the laptop, so compare ratios, not absolute values.
+
+### INCLUDE official split (3 seeds) — optimistic
+
+| Model | Test accuracy | Macro-F1 |
+|---|---|---|
+| Transformer | 0.956 ± 0.013 | 0.953 ± 0.018 |
+| GRU | 0.959 ± 0.008 | 0.959 ± 0.008 |
+| LSTM | 0.949 ± 0.014 | 0.947 ± 0.012 |
+
+Official split overstates held-out-session accuracy by ~16 points at 30 words (~11 at 10 words).
+
+### Augmentation: which part helps, which hurts (Transformer, 30 words, held-out sessions)
+
+| Variant | Test accuracy |
+|---|---|
+| No augmentation | 0.729 ± 0.032 |
+| All augmentations | 0.603 ± 0.057 |
+| All except frame/hand dropout | 0.582 ± 0.028 |
+| All except rotation/scale | 0.639 ± 0.087 |
+| All except time crop/warp | 0.600 ± 0.058 |
+| All except noise | 0.594 ± 0.100 |
+| **All except mirroring** | **0.794 ± 0.026** |
+
+Mirroring alone costs ~19 points; the rest of the augmentation adds ~6.5 over none. (On 10 words the whole augmentation package was neutral, which hid this.)
+
+### Error analysis (pooled over folds)
+
+| Pair (true ↔ predicted) | Transformer | GRU | Likely reason |
+|---|---|---|---|
+| good ↔ office | 29 (15/14) | 29 (13/16) | Near-identical keypoint motion: right hand rises to the side of the face and returns (`docs/good_vs_office.png`). Data checked: no duplicate videos, different sessions. |
+| I ↔ you | 13 | 14 | Pointing towards self vs towards the viewer: differs mainly in depth, which MediaPipe estimates poorly. |
+| good morning → good | 5 | 7 | "good morning" appears to begin with "good" (unverified). |
+| today ↔ tomorrow | 5 | — | Related time signs. |
+| train ticket ↔ letter | 4 | 3 | — |
+
+Worst words (Transformer recall): good 19%, office 20%, letter 29%, tomorrow 36%. Without good and office, the same predictions score 0.843 on the other 28 words (rough; not retrained). Confusion matrix: `docs/confusion_transformer_30w.png`.
+
 ## Phase 3 — 10-word isolated sign recognition  (2026-10-26)
 
 Data: INCLUDE, 10 words (`data/splits/vocab_10.txt`), 167 clips. Features: (30 frames × 162), One Euro smoothing, augmentation on. Models: `src/train/config.yaml` (d_model 64, 2 layers / 2 RNN layers). Training: AdamW lr 1e-3, label smoothing 0.1, cosine schedule, early stopping on val loss (patience 60). RTX 4060, ~30 s per run.

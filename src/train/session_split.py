@@ -84,7 +84,10 @@ def all_clips(keypoint_root, vocab):
     for dirpath, _, files in os.walk(keypoint_root):
         for f in files:
             if f.endswith(".npz"):
-                word = label_key(os.path.basename(dirpath))
+                # Path is Category/<NN. Word>/[subfolder/]file: the word is always the
+                # 2nd part (a few INCLUDE videos sit in an extra "Extra 2" subfolder).
+                rel = os.path.relpath(dirpath, keypoint_root).replace(os.sep, "/").split("/")
+                word = label_key(rel[1]) if len(rel) >= 2 else ""
                 if word in index:
                     out.append((os.path.join(dirpath, f), index[word]))
     return sorted(out)

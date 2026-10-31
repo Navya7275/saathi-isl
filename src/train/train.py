@@ -53,11 +53,6 @@ def set_seed(seed):
 
 def load_config(path=DEFAULT_CONFIG, model=None, seed=None, overrides=()):
     cfg = yaml.safe_load(open(path, encoding="utf-8"))
-    if model:
-        cfg["model"]["type"] = model
-        cfg["run_name"] = cfg["run_name"].replace("transformer", model)
-    if seed is not None:
-        cfg["seed"] = seed
     for item in overrides:  # e.g. "train.lr=0.0005"
         key, value = item.split("=", 1)
         node = cfg
@@ -65,6 +60,12 @@ def load_config(path=DEFAULT_CONFIG, model=None, seed=None, overrides=()):
         for p in parents:
             node = node[p]
         node[leaf] = yaml.safe_load(value)  # parses numbers/booleans
+    # Model swap AFTER overrides, so an overridden run_name still gets the model's name.
+    if model:
+        cfg["model"]["type"] = model
+        cfg["run_name"] = cfg["run_name"].replace("transformer", model)
+    if seed is not None:
+        cfg["seed"] = seed
     return cfg
 
 

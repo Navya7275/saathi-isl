@@ -51,7 +51,8 @@ def find_clips(keypoint_root, vocab, split_file):
                 continue
             path = os.path.join(dirpath, f)
             rel = os.path.splitext(os.path.relpath(path, keypoint_root))[0].replace(os.sep, "/")
-            word = label_key(rel.split("/")[-2])
+            # Word folder is always the 2nd part (Category/<NN. Word>/[Extra 2/]file).
+            word = label_key(rel.split("/")[1]) if rel.count("/") >= 2 else ""
             if rel in wanted and word in index:
                 out.append((path, index[word]))
     return sorted(out)

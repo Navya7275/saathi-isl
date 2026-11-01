@@ -104,6 +104,41 @@ def normalize(frames, presence, width, height):
     return out
 
 
+def hand_motion(normalized, presence):
+    """
+    How much each hand MOVES in a clip: total distance its wrist travels
+    (in shoulder widths), counting only steps where the hand is visible in
+    both frames. The signing hand moves; a resting hand barely does.
+    returns (left_travel, right_travel)
+    """
+    travel = []
+    for h, slc in ((1, LEFT_HAND_SLICE), (2, RIGHT_HAND_SLICE)):
+        wrist = np.asarray(normalized)[:, slc][:, :2]           # wrist x, y in the body frame
+        both = presence[1:, h] & presence[:-1, h]                # consecutive visible frames
+        steps = np.linalg.norm(np.diff(wrist, axis=0), axis=1)
+        travel.append(float(steps[both].sum()))
+    return travel[0], travel[1]
+
+
+def canonicalize_hands(normalized, presence):
+    """
+    Handedness handling: make the DOMINANT (most moving) hand always the right one.
+
+    If the left hand moved more than the right, mirror the whole clip, so a
+    left-handed signer looks like a right-handed one. Training and live
+    input both go through this, so the model only ever has to learn one
+    orientation of each sign (mirroring as random augmentation cost ~19
+    points; see docs/why.md).
+    Ties (e.g. no hands, or both perfectly still) keep the clip as it is.
+    returns (normalized, presence, was_mirrored)
+    """
+    left, right = hand_motion(normalized, presence)
+    if left > right:
+        m, p = mirror(normalized, presence)
+        return m, p, True
+    return normalized, presence, False
+
+
 def mirror(normalized, presence):
     """
     Mirror a NORMALIZED sequence left <-> right, as if a left-handed signer

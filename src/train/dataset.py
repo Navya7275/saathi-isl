@@ -20,7 +20,7 @@ from torch.utils.data import Dataset
 from src.extract.clipio import load_clip
 from src.preprocess.augment import AugmentConfig, augment
 from src.preprocess.masks import interpolate_gaps, part_presence
-from src.preprocess.normalize import normalize
+from src.preprocess.normalize import canonicalize_hands, mirror, normalize
 from src.preprocess.pipeline import PreprocessConfig, smooth
 from src.preprocess.resample import resample
 
@@ -58,26 +58,36 @@ def find_clips(keypoint_root, vocab, split_file):
     return sorted(out)
 
 
-def prepare_clip(clip, pp: PreprocessConfig):
-    """Expensive part, done once per clip: smooth -> presence -> fill gaps -> normalize."""
+def prepare_clip(clip, pp: PreprocessConfig, mirror_input=False):
+    """
+    Expensive part, done once per clip: smooth -> presence -> fill gaps -> normalize
+    -> (optional) handedness canonicalisation.
+    mirror_input: mirror the clip right after normalizing, i.e. pretend the
+                  signer was left-handed (used only to TEST handedness handling).
+    """
     sm = smooth(clip["frames"], clip["t"], pp)
     pres = part_presence(sm)
     sm, pres = interpolate_gaps(sm, pres, clip["t"], pp.max_gap_s)
     norm = normalize(sm, pres, clip["width"], clip["height"]) if pp.normalize else sm.astype(np.float32)
+    if mirror_input:
+        norm, pres = mirror(norm, pres)
+    if pp.canonical_hand and pp.normalize:
+        norm, pres, _ = canonicalize_hands(norm, pres)
     return norm, pres, np.asarray(clip["t"], dtype=np.float64)
 
 
 class SignDataset(Dataset):
     def __init__(self, items, pp: PreprocessConfig = PreprocessConfig(),
-                 aug: AugmentConfig = None, seed=0):
+                 aug: AugmentConfig = None, seed=0, mirror_input=False):
         """
         items: [(npz_path, class_index)] from find_clips
         aug:   AugmentConfig for training, None for val/test (no randomness)
+        mirror_input: simulate left-handed signers (testing only)
         """
         self.items = items
         self.pp, self.aug = pp, aug
         self.rng = np.random.default_rng(seed)
-        self.cache = [prepare_clip(load_clip(p), pp) for p, _ in items]
+        self.cache = [prepare_clip(load_clip(p), pp, mirror_input) for p, _ in items]
         self.labels = [y for _, y in items]
 
     def __len__(self):

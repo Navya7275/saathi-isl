@@ -114,6 +114,60 @@ def test_mirror_twice_is_identity_and_swaps_hands():
     assert np.allclose(back, x) and np.array_equal(back_pres, pres)
 
 
+def moving_hand_clip(moving="right", n=20):
+    """Clip where one hand travels in an arc and the other stays still."""
+    px = fake_person_px(n)
+    px[:, N_POSE:] = px[0, N_POSE:]  # freeze both hands first
+    off = N_POSE if moving == "left" else N_POSE + N_HAND
+    arc = np.stack([60 * np.sin(np.linspace(0, 3, n)), -80 * np.sin(np.linspace(0, 3, n)), np.zeros(n)], 1)
+    px[:, off:off + N_HAND] += arc[:, None, :]
+    pres = np.ones((n, 3), bool)
+    return normalize(to_mediapipe(px), pres, W, H), pres
+
+
+def test_dominant_hand_detected():
+    from src.preprocess.normalize import hand_motion
+    x, p = moving_hand_clip("right")
+    left, right = hand_motion(x, p)
+    assert right > 10 * max(left, 1e-9)
+
+
+def test_canonicalize_flips_only_left_handed_clips():
+    from src.preprocess.normalize import canonicalize_hands
+    right_clip, p = moving_hand_clip("right")
+    out, _, flipped = canonicalize_hands(right_clip, p)
+    assert not flipped and np.array_equal(out, right_clip)
+
+    left_clip, p = moving_hand_clip("left")
+    out, _, flipped = canonicalize_hands(left_clip, p)
+    assert flipped
+
+
+def test_clip_and_its_mirror_become_identical():
+    # The whole point: a left-handed version of a sign ends up exactly like the right-handed one.
+    from src.preprocess.normalize import canonicalize_hands
+    x, p = moving_hand_clip("right")
+    mx, mp_ = mirror(x, p)
+    a = canonicalize_hands(x, p)
+    b = canonicalize_hands(mx, mp_)
+    assert np.allclose(a[0], b[0], atol=1e-6) and np.array_equal(a[1], b[1])
+
+
+def test_handedness_tracker_flips_after_several_left_handed_signs():
+    from src.preprocess.pipeline import HandednessTracker
+    tr = HandednessTracker()
+    right, p = moving_hand_clip("right")
+    left, p2 = moving_hand_clip("left")
+    for _ in range(5):
+        tr.update(right, p)
+    assert not tr.left_handed
+    for _ in range(30):  # a left-handed user arrives; old evidence fades
+        tr.update(left, p2)
+    assert tr.left_handed
+    tr.toggle()           # manual switch beats the estimate
+    assert not tr.left_handed and tr.override is False
+
+
 def test_preprocess_clip_shape():
     n = 45
     frames = to_mediapipe(fake_person_px(n))

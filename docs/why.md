@@ -172,6 +172,16 @@ Every non-trivial decision, with alternatives and evidence. Format from `SAATHI_
 - Consequence: left-handed signers aren't covered by training. Planned fix: **handedness canonicalisation**. Detect the more active hand; if it's the left, mirror the clip *before* the model, both in training and live. The model always sees "dominant hand = right" and left-handers still work.
 - Evidence / result: `docs/results.md`, Phase 4 augmentation table.
 
+## Handedness: decided per USER over many signs, not per clip  (Phase 4, 2026-11-01)
+- Decision: The model is trained on clips as they are (no mirroring). Live, a `HandednessTracker` (`src/preprocess/pipeline.py`) sums how far each wrist travels over the user's recent signs, starts as right-handed, and switches to left-handed (mirroring every window before the model) only when the left hand has clearly done more of the moving. A manual switch (key `h` now, a button in the app later) overrides it.
+- Alternatives considered:
+  1. random mirroring augmentation: cost ~19 points (see above);
+  2. **per-clip canonicalisation** ("if the left hand moved more in this clip, mirror it"), built and tested;
+  3. a manual left-handed switch only.
+- Why: Simulating left-handed signers by mirroring the test clips showed the problem is real: the un-handled model drops from 79.4% to **12.6%**. Per-clip canonicalisation fixed that (61.8% for both) but **cost 18 points for everyone**, because in 21.6% of INCLUDE's own right-handed clips the "other" hand moves more (two-handed signs, the passive hand shifting), so one 2-second clip is a bad judge. Handedness belongs to the person: summed over several *different* signs, "which hand travels more" is right 77% (1 sign), 88% (3), 94% (5), **99% (10)** of the time.
+- Evidence / result: end-to-end simulation through the tracker and model (official test clips, so absolute numbers are optimistic; the right-vs-left comparison is the point): right-handed user 93.9%, never flipped by mistake; left-handed user detected at their **6th sign**, then 95.5% on the following signs (vs ~13% unhandled). Tests: `test_handedness_tracker_flips_after_several_left_handed_signs`, `test_clip_and_its_mirror_become_identical`.
+- Limitation: a left-handed user's first ~5 signs may be wrong unless they press the switch. Real left-handed signers haven't been tested; this simulation assumes their signing is the exact mirror image of right-handed signing.
+
 ## Final 30-word model: Transformer (ties GRU)  (Phase 4, 2026-10-31)
 - Decision: Keep the hand-written Transformer.
 - Alternatives considered: GRU (same accuracy, fewer parameters); LSTM.

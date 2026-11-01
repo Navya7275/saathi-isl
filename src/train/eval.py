@@ -80,8 +80,11 @@ def plot_confusion(cm, vocab, title, path):
     plt.close(fig)
 
 
-def evaluate(run_dir, split="test", verbose=True, items=None):
-    """items: optional explicit clip list to test on (e.g. a session fold's test set)."""
+def evaluate(run_dir, split="test", verbose=True, items=None, mirror_input=False, save=True):
+    """
+    items: optional explicit clip list to test on (e.g. a session fold's test set).
+    mirror_input: test as if every signer were left-handed.
+    """
     cfg = yaml.safe_load(open(os.path.join(run_dir, "config.yaml"), encoding="utf-8"))
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, ckpt = load_run(run_dir, device)
@@ -89,9 +92,11 @@ def evaluate(run_dir, split="test", verbose=True, items=None):
     pp = PreprocessConfig(**ckpt["preprocess"])
     if items is None:
         items = find_clips(cfg["data"]["keypoint_root"], vocab, cfg["data"][f"{split}_split"])
-    ds = SignDataset(items, pp, None)
+    ds = SignDataset(items, pp, None, mirror_input=mirror_input)
 
     pred, true = predict(model, ds, device)
+    if not save:  # quick check: just the scores
+        return summarize(true, pred, len(vocab))
     res = summarize(true, pred, len(vocab))
     res.update({
         "run": run_dir, "split": split, "model": cfg["model"]["type"], "params": count_params(model),

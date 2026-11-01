@@ -15,6 +15,8 @@ How it works, per camera frame:
 
 Stage 2 is the SAME function the training data went through
 (src/preprocess/pipeline.py), so live input looks like training input.
+Left-handed signers: the app works it out over the first few signs, or press h
+to switch manually (see HandednessTracker in src/preprocess/pipeline.py).
 Press q to quit. Sign at roughly the same distance as INCLUDE (upper body in view).
 """
 
@@ -30,7 +32,7 @@ from src.extract.camera import ThreadedCamera
 from src.extract.holistic import detect, make_holistic
 from src.extract.webcam_demo import draw_landmarks
 from src.preprocess.masks import element_mask, part_presence
-from src.preprocess.pipeline import PreprocessConfig, window_to_features
+from src.preprocess.pipeline import HandednessTracker, PreprocessConfig, window_to_features
 from src.preprocess.smoothing import KalmanFilterCV, OneEuroFilter
 from src.train.eval import load_run
 
@@ -49,6 +51,7 @@ def main():
     filt = {"one_euro": OneEuroFilter, "kalman": KalmanFilterCV}.get(pp.smoothing)
     filt = filt(159, **pp.smoothing_params) if filt else None
 
+    hand = HandednessTracker()  # decides left/right-handed per user, over many signs
     cam = ThreadedCamera(args.camera)
     holistic = make_holistic()
     buf = deque()  # (t, smoothed keypoints)
@@ -83,7 +86,10 @@ def main():
                     status, probs = "no hands in view", np.zeros(len(vocab))
                 else:
                     try:
-                        x = window_to_features(frames, ts, frame.shape[1], frame.shape[0], pp)
+                        x, raw_norm, raw_pres = window_to_features(
+                            frames, ts, frame.shape[1], frame.shape[0], pp,
+                            left_handed=hand.left_handed, return_norm=True)
+                        hand.update(raw_norm, raw_pres)
                         with torch.no_grad():
                             probs = torch.softmax(model(torch.from_numpy(x)[None]), 1)[0].numpy()
                         status = ""
@@ -103,11 +109,15 @@ def main():
                     cv2.rectangle(disp, (10, y - 18), (10 + int(probs[i] * 180), y + 6), color, -1)
                     cv2.putText(disp, f"{vocab[i]} {probs[i]:.0%}", (195, y), cv2.FONT_HERSHEY_SIMPLEX,
                                 0.55, color, 1)
-            cv2.putText(disp, f"FPS {fps:.0f}", (10, disp.shape[0] - 12),
+            mode = ("LEFT" if hand.left_handed else "RIGHT") + ("" if hand.override is None else " (manual)")
+            cv2.putText(disp, f"FPS {fps:.0f}   hand: {mode}   [h] switch", (10, disp.shape[0] - 12),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
-            cv2.imshow("Saathi - live sign prediction (q to quit)", disp)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
+            cv2.imshow("Saathi - live sign prediction (q quit, h switch hand)", disp)
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord("q"):
                 break
+            if key == ord("h"):
+                hand.toggle()
     finally:
         cam.release()
         holistic.close()

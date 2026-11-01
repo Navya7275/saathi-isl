@@ -39,7 +39,7 @@ from src.train.eval import load_run
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="runs/transformer_30w_final_seed0")
+    ap.add_argument("--run", default="runs/transformer_29w_seed0")
     ap.add_argument("--window", type=float, default=2.4, help="seconds per window (median INCLUDE clip)")
     ap.add_argument("--every", type=int, default=3, help="predict every N frames")
     ap.add_argument("--camera", type=int, default=0)

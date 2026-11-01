@@ -51,6 +51,21 @@ Synthetic signals with known truth, 15 FPS, Gaussian noise std 0.004 in MediaPip
 | thank_you | 21 | 85% | 76% | 2.4 s |
 | today | 14 | 98% | 64% | 1.9 s |
 
+## Phase 4b — 29 words ("office" dropped)  (2026-11-01)
+
+"office" removed because it was near-identical to "good" as keypoints (`docs/good_vs_office.png`). 513 clips, same 4 held-out-session folds, same untuned settings for every model.
+
+| Model | Test accuracy (mean ± std) | Per fold | Macro-F1 | Params |
+|---|---|---|---|---|
+| **GRU** | **0.853 ± 0.031** | 0.867 / 0.805 / 0.852 / 0.888 | 0.836 ± 0.046 | 50,077 |
+| Transformer | 0.805 ± 0.022 | 0.838 / 0.773 / 0.803 / 0.806 | 0.779 ± 0.038 | 79,389 |
+| LSTM | 0.721 ± 0.097 | — | 0.684 ± 0.115 | 62,621 |
+
+- **GRU beats the Transformer in all 4 folds (by 3–8 points).** Unlike the 10- and 30-word ties, this gap is consistent. Both models use untuned first-guess settings.
+- Dropping "office": GRU +6.0, Transformer +1.1. The Transformer's remaining confusions: I ↔ you (14), good morning ↔ good (14), good morning → bad (6).
+- Official split (Transformer, 1 seed, model used by the live demo): 0.957.
+- Confusion matrix: `docs/confusion_transformer_29w.png`.
+
 ## Phase 4 — 30-word isolated sign recognition  (2026-10-31)
 
 Data: INCLUDE, 30 words (`data/splits/vocab_30.txt`), 533 clips, 4–7 recording sessions per word. Same pipeline and model sizes as Phase 3. **Augmentation without mirroring** (see below). RTX 4060.

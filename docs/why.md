@@ -182,11 +182,27 @@ Every non-trivial decision, with alternatives and evidence. Format from `SAATHI_
 - Evidence / result: end-to-end simulation through the tracker and model (official test clips, so absolute numbers are optimistic; the right-vs-left comparison is the point): right-handed user 93.9%, never flipped by mistake; left-handed user detected at their **6th sign**, then 95.5% on the following signs (vs ~13% unhandled). Tests: `test_handedness_tracker_flips_after_several_left_handed_signs`, `test_clip_and_its_mirror_become_identical`.
 - Limitation: a left-handed user's first ~5 signs may be wrong unless they press the switch. Real left-handed signers haven't been tested; this simulation assumes their signing is the exact mirror image of right-handed signing.
 
-## Final 30-word model: Transformer (ties GRU)  (Phase 4, 2026-10-31)
+## Final 30-word model: Transformer (ties GRU)  (Phase 4, 2026-10-31) — superseded by "Final 29-word model: GRU"
 - Decision: Keep the hand-written Transformer.
 - Alternatives considered: GRU (same accuracy, fewer parameters); LSTM.
 - Why: Held-out sessions: Transformer 0.794 ± 0.026 vs GRU 0.793 ± 0.032 (2 of 533 clips apart, a tie). Transformer is ~2.4× faster per window on CPU (1.90 vs 4.56 ms), and attention runs well in the browser later. LSTM is clearly worse (0.639). Honest framing for the resume: "matches a GRU baseline", not "beats".
 - Evidence / result: `docs/results.md`, Phase 4.
+
+## Fair tuning: each fold chooses its settings by its own validation loss  (Phase 4, 2026-11-02)
+- Decision: Tune the Transformer and the GRU with the same 16-setting grid (width, layers, dropout, learning rate). For every held-out-session fold, train all 16, keep the one with the lowest validation loss, and score only that one on the fold's test sessions (`src/train/tune.py`).
+- Alternatives considered:
+  1. compare untuned first-guess settings (what Phases 3–4b did);
+  2. pick the setting with the best average validation score over all folds;
+  3. pick by test accuracy.
+- Why: (1) is unfair: one model may just have had luckier defaults. (3) is cheating: the reported number would no longer be a test. (2) looks harmless but leaks: fold k's validation sessions are fold k+1's test sessions, so averaging validation over folds lets test data influence the choice. Per-fold choice keeps every test set out of its own fold's decision.
+- Evidence / result: GRU 0.853 → 0.844, Transformer 0.805 → 0.827 (`docs/results.md`, Phase 4c). The untuned 4.8-point gap was mostly bad Transformer defaults.
+
+## Final 29-word model: GRU  (Phase 4, 2026-11-02)
+- Decision: The live demo and the next phases use a bidirectional GRU (width 128, 2 layers, dropout 0.3, lr 1e-3), the setting most folds chose. The hand-written Transformer stays in the repo as the compared model.
+- Alternatives considered: the tuned Transformer (0.827, 1.7 points behind); keeping the Transformer for its lower CPU latency.
+- Why: After fair tuning the GRU is ahead on average and in 2 folds, behind in 1, and tied in 1. That's a small edge inside the noise, but it's the best measured number, and choosing the model I'd *like* to win over the measured one isn't honest. Latency doesn't decide it: both need a few milliseconds per window, against a 66 ms frame budget at 15 FPS. Honest framing for the resume: "GRU and a hand-written Transformer reach 84% / 83% on held-out recording sessions under identical tuning", not "the Transformer beats the GRU".
+- Evidence / result: `docs/results.md`, Phase 4c. Official split: GRU 0.947 vs Transformer 0.957; both near the ceiling, so it tells us nothing either way.
+- Open: the ONNX/browser export (Phase 8) must handle a GRU instead of attention. Check that then.
 
 ## good ↔ office and I ↔ you are keypoint limits, not bugs  (Phase 4, 2026-10-31)
 - Decision: Report them as limitations. Candidate fix for the app: drop "office" from the counter vocabulary (less useful than "good" at a hospital), pending a check of how the two signs really differ.

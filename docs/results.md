@@ -51,6 +51,20 @@ Synthetic signals with known truth, 15 FPS, Gaussian noise std 0.004 in MediaPip
 | thank_you | 21 | 85% | 76% | 2.4 s |
 | today | 14 | 98% | 64% | 1.9 s |
 
+## Phase 4c — fair tuning, Transformer vs GRU, 29 words  (2026-11-02)
+
+Same 16-setting grid for both models: width {64, 128} × layers {1, 2} × dropout {0.1, 0.3} × learning rate {1e-3, 5e-4} (feed-forward = 2 × width). 128 training runs (`src/train/tune.py`). **Each fold picks its own setting by its own validation loss only**, then is scored once on its test sessions. (A fold's validation sessions are the next fold's test sessions, so choosing one setting by averaging validation scores across folds would let test data leak into the choice.)
+
+| Model | Test accuracy (mean ± std) | Per fold | Macro-F1 | Untuned (Phase 4b) |
+|---|---|---|---|---|
+| **GRU** | **0.844 ± 0.026** | 0.867 / 0.805 / 0.836 / 0.867 | 0.821 ± 0.043 | 0.853 ± 0.031 |
+| Transformer | 0.827 ± 0.029 | 0.867 / 0.828 / 0.828 / 0.786 | 0.809 ± 0.034 | 0.805 ± 0.022 |
+
+- **The gap is 1.7 points, inside the fold-to-fold spread (±3).** Fold by fold: tie, Transformer +2.3, GRU +0.8, GRU +8.1. Tuning helped the Transformer (+2.2) and not the GRU (−0.9), so most of the old 4.8-point gap came from its untuned settings.
+- The GRU getting slightly *worse* after tuning shows that validation sets of ~100 clips pick settings noisily. That noise is the cost of not peeking at the test sets.
+- Settings chosen: GRU width 128 / 2 layers / dropout 0.3 / lr 1e-3 in 2 of 4 folds (also the lowest mean validation loss). Transformer: width 128 in all 4 folds, 1 layer in 3 of 4.
+- **Final model (live demo):** GRU, width 128, 2 layers, dropout 0.3, lr 1e-3, trained on INCLUDE's official train split (`runs/gru_29w_final_seed0`). Official test split: 0.947 accuracy, 0.943 macro-F1 (Transformer, untuned: 0.957). 173,853 parameters, 3.3 ms per window on CPU.
+
 ## Phase 4b — 29 words ("office" dropped)  (2026-11-01)
 
 "office" removed because it was near-identical to "good" as keypoints (`docs/good_vs_office.png`). 513 clips, same 4 held-out-session folds, same untuned settings for every model.
@@ -61,7 +75,7 @@ Synthetic signals with known truth, 15 FPS, Gaussian noise std 0.004 in MediaPip
 | Transformer | 0.805 ± 0.022 | 0.838 / 0.773 / 0.803 / 0.806 | 0.779 ± 0.038 | 79,389 |
 | LSTM | 0.721 ± 0.097 | — | 0.684 ± 0.115 | 62,621 |
 
-- **GRU beats the Transformer in all 4 folds (by 3–8 points).** Unlike the 10- and 30-word ties, this gap is consistent. Both models use untuned first-guess settings.
+- **GRU beats the Transformer in all 4 folds (by 3–8 points).** Unlike the 10- and 30-word ties, this gap is consistent. Both models use untuned first-guess settings (after fair tuning the gap shrinks to 1.7 points, see Phase 4c).
 - Dropping "office": GRU +6.0, Transformer +1.1. The Transformer's remaining confusions: I ↔ you (14), good morning ↔ good (14), good morning → bad (6).
 - Official split (Transformer, 1 seed, model used by the live demo): 0.957.
 - Confusion matrix: `docs/confusion_transformer_29w.png`.

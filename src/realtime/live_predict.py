@@ -2,8 +2,8 @@
 Live webcam sign prediction (isolated signs; no sentence logic yet — Phase 5).
 
 Run (from the project root):
-    python -m src.realtime.live_predict                               # default model
-    python -m src.realtime.live_predict --run runs/transformer_10w_seed0     # older 10-word model
+    python -m src.realtime.live_predict                               # default: tuned 29-word GRU
+    python -m src.realtime.live_predict --run runs/transformer_29w_seed0     # Transformer instead
 
 How it works, per camera frame:
   1. MediaPipe -> 159 raw keypoints
@@ -39,7 +39,10 @@ from src.train.eval import load_run
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="runs/transformer_29w_seed0")
+    # Final model (docs/why.md, "Final 29-word model"). Trained with:
+    #   python -m src.train.train --model gru --set run_name=transformer_29w_final model.d_model=128
+    #       model.d_ff=256 model.n_layers=2 model.dropout=0.3 train.lr=0.001
+    ap.add_argument("--run", default="runs/gru_29w_final_seed0")
     ap.add_argument("--window", type=float, default=2.4, help="seconds per window (median INCLUDE clip)")
     ap.add_argument("--every", type=int, default=3, help="predict every N frames")
     ap.add_argument("--camera", type=int, default=0)
